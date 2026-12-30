@@ -48,6 +48,11 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(items[0]["summary"], "Short take.")
         self.assertEqual(items[0]["ts"], 1798624800.0)
 
+    def test_unrequested_gzip_is_decoded(self):
+        import gzip
+        self.assertEqual(app.maybe_gunzip(gzip.compress(b"<rss/>")), b"<rss/>")
+        self.assertEqual(app.maybe_gunzip(b"<rss/>"), b"<rss/>")
+
     def test_ai_filter(self):
         self.assertTrue(app.is_ai("Anthropic limits data retention"))
         self.assertTrue(app.is_ai("Why LLMs fail at arithmetic"))

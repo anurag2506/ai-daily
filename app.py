@@ -11,6 +11,7 @@ recency, and serves a small dashboard. Standard library only.
 """
 import argparse
 import concurrent.futures as cf
+import gzip
 import html
 import json
 import re
@@ -85,7 +86,12 @@ def http_get(url):
                   "application/json, text/xml, */*",
     })
     with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        return resp.read(MAX_BYTES)
+        return maybe_gunzip(resp.read(MAX_BYTES))
+
+
+def maybe_gunzip(body):
+    """Some servers (DeepMind's, intermittently) send gzip even though we never asked for it."""
+    return gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body
 
 
 def clean_text(s, limit=None):

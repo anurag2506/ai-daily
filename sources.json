@@ -12,7 +12,7 @@
   {"name": "The Decoder",       "tag": "News",      "weight": 1.4, "url": "https://the-decoder.com/feed/"},
   {"name": "Wired",             "tag": "News",      "weight": 1.4, "url": "https://www.wired.com/feed/tag/ai/latest/rss"},
 
-  {"name": "Import AI",         "tag": "Digest",    "weight": 2.0, "url": "https://importai.substack.com/feed"},
+  {"name": "Import AI",         "tag": "Digest",    "weight": 2.0, "url": "https://jack-clark.net/feed/"},
   {"name": "TLDR AI",           "tag": "Digest",    "weight": 1.7, "url": "https://tldr.tech/api/rss/ai"},
   {"name": "Last Week in AI",   "tag": "Digest",    "weight": 1.6, "url": "https://lastweekin.ai/feed"},
   {"name": "Simon Willison",    "tag": "Analysis",  "weight": 1.8, "url": "https://simonwillison.net/atom/everything/"},
