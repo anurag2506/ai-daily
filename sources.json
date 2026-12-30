@@ -1,0 +1,25 @@
+[
+  {"name": "OpenAI",            "tag": "Lab",       "weight": 2.6, "url": "https://openai.com/news/rss.xml"},
+  {"name": "Google DeepMind",   "tag": "Lab",       "weight": 2.4, "url": "https://deepmind.google/blog/rss.xml"},
+  {"name": "Google AI",         "tag": "Lab",       "weight": 1.9, "url": "https://blog.google/technology/ai/rss/"},
+  {"name": "Hugging Face",      "tag": "Lab",       "weight": 1.5, "url": "https://huggingface.co/blog/feed.xml"},
+
+  {"name": "Techmeme",          "tag": "News",      "weight": 1.8, "url": "https://www.techmeme.com/feed.xml", "type": "techmeme", "ai_filter": true},
+  {"name": "MIT Tech Review",   "tag": "News",      "weight": 1.7, "url": "https://www.technologyreview.com/topic/artificial-intelligence/feed"},
+  {"name": "Ars Technica",      "tag": "News",      "weight": 1.6, "url": "https://arstechnica.com/ai/feed/"},
+  {"name": "TechCrunch",        "tag": "News",      "weight": 1.5, "url": "https://techcrunch.com/category/artificial-intelligence/feed/"},
+  {"name": "The Verge",         "tag": "News",      "weight": 1.5, "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"},
+  {"name": "The Decoder",       "tag": "News",      "weight": 1.4, "url": "https://the-decoder.com/feed/"},
+  {"name": "Wired",             "tag": "News",      "weight": 1.4, "url": "https://www.wired.com/feed/tag/ai/latest/rss"},
+
+  {"name": "Import AI",         "tag": "Digest",    "weight": 2.0, "url": "https://importai.substack.com/feed"},
+  {"name": "TLDR AI",           "tag": "Digest",    "weight": 1.7, "url": "https://tldr.tech/api/rss/ai"},
+  {"name": "Last Week in AI",   "tag": "Digest",    "weight": 1.6, "url": "https://lastweekin.ai/feed"},
+  {"name": "Simon Willison",    "tag": "Analysis",  "weight": 1.8, "url": "https://simonwillison.net/atom/everything/"},
+  {"name": "Latent Space",      "tag": "Analysis",  "weight": 1.6, "url": "https://www.latent.space/feed"},
+  {"name": "Interconnects",     "tag": "Analysis",  "weight": 1.6, "url": "https://www.interconnects.ai/feed"},
+  {"name": "One Useful Thing",  "tag": "Analysis",  "weight": 1.6, "url": "https://www.oneusefulthing.org/feed"},
+
+  {"name": "Hacker News",       "tag": "Community", "weight": 1.0, "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=100", "type": "hn", "ai_filter": true, "cap": 3},
+  {"name": "HF Papers",         "tag": "Research",  "weight": 1.0, "url": "https://huggingface.co/api/daily_papers?limit=30", "type": "hf_papers", "cap": 2}
+]

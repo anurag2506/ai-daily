@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:">
+<title>AI Daily</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23111'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23ff6b3d'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #fbfbfa; --fg: #17171a; --muted: #6b6b73; --faint: #a3a3ab;
+    --line: #ececea; --hover: #f3f3f1; --accent: #e5532d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b0b0c; --fg: #ececee; --muted: #8f8f98; --faint: #5c5c65;
+      --line: #1c1c1f; --hover: #131315; --accent: #ff7a50;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 20px 72px; }
+
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--bg);
+    padding: 26px 0 0; margin-bottom: 4px;
+  }
+  .bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; padding-bottom: 14px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+  h1 i { font-style: normal; color: var(--accent); }
+  .sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .sub .stale { color: var(--accent); }
+  .actions { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .btn { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--muted); transition: color .15s, border-color .15s; }
+  .btn:hover { color: var(--fg); border-color: var(--faint); }
+  .progress { height: 2px; background: var(--line); }
+  .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
+
+  ol { list-style: none; margin: 0; padding: 0; }
+  .row {
+    position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) 22px; gap: 0 10px;
+    padding: 15px 10px 15px 8px; margin: 0 -10px; border-bottom: 1px solid var(--line);
+    border-left: 2px solid transparent; transition: background .12s, opacity .2s;
+  }
+  .row:hover { background: var(--hover); }
+  .row.sel { border-left-color: var(--accent); background: var(--hover); }
+  .row.read { opacity: .42; }
+  .row.read:hover, .row.read.sel { opacity: .75; }
+  .rank { color: var(--faint); font: 12px/24px ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .title {
+    color: inherit; text-decoration: none; font-size: 16.5px; line-height: 1.38;
+    font-weight: 560; letter-spacing: -0.011em; text-wrap: pretty; overflow-wrap: anywhere;
+  }
+  .title::after { content: ""; position: absolute; inset: 0; }
+  .title:focus-visible { outline: none; }
+  .row:has(.title:focus-visible) { border-left-color: var(--accent); background: var(--hover); }
+  .summary {
+    margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .meta { margin-top: 7px; color: var(--faint); font-size: 12px; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+  .meta b { font-weight: 550; color: var(--muted); }
+  .meta .tag { font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; }
+  .meta .hot { color: var(--accent); }
+  .meta a { position: relative; z-index: 1; color: inherit; text-decoration: none; border-bottom: 1px dotted var(--faint); }
+  .meta a:hover { color: var(--fg); }
+  .check {
+    position: relative; z-index: 1; align-self: start; margin-top: 4px; width: 18px; height: 18px;
+    border: 1.5px solid var(--line); border-radius: 50%; transition: border-color .15s, background .15s;
+  }
+  .row:hover .check { border-color: var(--faint); }
+  .row.read .check { background: var(--faint); border-color: var(--faint); }
+
+  .state { padding: 64px 0; text-align: center; color: var(--muted); }
+  footer { margin-top: 28px; color: var(--faint); font-size: 12px; line-height: 1.9; }
+  footer .src { display: inline-block; margin-right: 12px; white-space: nowrap; }
+  footer .src::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); margin-right: 5px; vertical-align: middle; }
+  footer .src.down { text-decoration: line-through; }
+  footer .src.down::before { background: var(--accent); }
+  footer p { margin: 10px 0 0; }
+  kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+  @media (max-width: 520px) {
+    .row { grid-template-columns: 24px minmax(0, 1fr) 20px; gap: 0 8px; }
+    .title { font-size: 16px; }
+    .keys { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="bar">
+      <div>
+        <h1>AI Daily<i>.</i></h1>
+        <p class="sub" id="sub">Loading…</p>
+      </div>
+      <div class="actions">
+        <span id="count"></span>
+        <button class="btn" id="refresh" title="Reload for the latest build">Refresh</button>
+      </div>
+    </div>
+    <div class="progress"><div id="progress"></div></div>
+  </header>
+  <main>
+    <ol id="list"></ol>
+    <div class="state" id="state">Fetching today’s stories…</div>
+  </main>
+  <footer id="footer" hidden>
+    <div id="sources"></div>
+    <p>Ranked by source quality, how many outlets cover the story, Hacker News traction, and recency.
+      <span class="keys"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>o</kbd> open · <kbd>x</kbd> mark read</span></p>
+  </footer>
+</div>
+<script>
+const EMBEDDED = /*__DIGEST__*/null;   // filled in by `app.py --build`; null when served by `app.py`
+const READ_KEY = "aidaily.read.v1";
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+let read = {};
+try { read = JSON.parse(localStorage.getItem(READ_KEY)) || {}; } catch (_) {}
+const cutoff = Date.now() - 21 * 864e5;           // forget read marks after three weeks
+for (const k in read) if (read[k] < cutoff) delete read[k];
+const saveRead = () => { try { localStorage.setItem(READ_KEY, JSON.stringify(read)); } catch (_) {} };
+
+let articles = [], sel = -1;
+
+const ago = (ts) => {
+  const m = Math.max(0, (Date.now() / 1000 - ts) / 60);
+  if (m < 1) return "just now";
+  if (m < 60) return Math.round(m) + "m ago";
+  if (m < 48 * 60) return Math.round(m / 60) + "h ago";
+  return Math.round(m / 1440) + "d ago";
+};
+const safeUrl = (u) => { try { const p = new URL(u); return /^https?:$/.test(p.protocol) ? p.href : null; } catch (_) { return null; } };
+
+function setRead(i, on) {
+  const a = articles[i];
+  if (on) read[a.url] = Date.now(); else delete read[a.url];
+  saveRead();
+  $("list").children[i].classList.toggle("read", on);
+  updateProgress();
+}
+function updateProgress() {
+  const done = articles.filter((a) => read[a.url]).length;
+  $("count").textContent = articles.length ? done + " / " + articles.length + " read" : "";
+  $("progress").style.width = articles.length ? (100 * done / articles.length) + "%" : "0";
+}
+function select(i, scroll) {
+  const rows = $("list").children;
+  if (!rows.length) return;
+  if (sel >= 0 && rows[sel]) rows[sel].classList.remove("sel");
+  sel = Math.max(0, Math.min(rows.length - 1, i));
+  rows[sel].classList.add("sel");
+  if (scroll) rows[sel].scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+function render(d) {
+  articles = (d.articles || []).filter((a) => safeUrl(a.url));
+  const list = $("list");
+  list.textContent = "";
+  articles.forEach((a, i) => {
+    const row = el("li", "row" + (read[a.url] ? " read" : ""));
+    row.append(el("span", "rank", String(i + 1).padStart(2, "0")));
+
+    const body = el("div");
+    const title = el("a", "title", a.title);
+    title.href = safeUrl(a.url); title.target = "_blank"; title.rel = "noopener noreferrer";
+    const mark = () => setRead(i, true);
+    title.addEventListener("click", mark);
+    title.addEventListener("auxclick", mark);
+    body.append(title);
+    if (a.summary) body.append(el("p", "summary", a.summary));
+
+    const meta = el("div", "meta");
+    if (a.tag) meta.append(el("span", "tag", a.tag));
+    const src = el("span");
+    src.append(el("b", "", a.source));
+    const own = a.source.toLowerCase().replace(/[^a-z]/g, "");
+    if (a.host && !a.host.replace(/[^a-z]/g, "").includes(own.slice(0, 6))) src.append(" → " + a.host);
+    meta.append(src);
+    meta.append(el("span", "", ago(a.ts)));
+    if (a.also && a.also.length) meta.append(el("span", "hot", "also " + a.also.join(", ")));
+    if (a.points && safeUrl(a.discussion)) {
+      const hn = el("a", "", "HN " + a.points);
+      hn.href = safeUrl(a.discussion); hn.target = "_blank"; hn.rel = "noopener noreferrer";
+      meta.append(hn);
+    }
+    if (a.upvotes) meta.append(el("span", "", a.upvotes + " upvotes"));
+    body.append(meta);
+    row.append(body);
+
+    const check = el("button", "check");
+    check.title = "Mark read / unread";
+    check.setAttribute("aria-label", "Mark read or unread");
+    check.addEventListener("click", () => setRead(i, !read[a.url]));
+    row.append(check);
+    list.append(row);
+  });
+
+  const state = $("state");
+  state.hidden = articles.length > 0;
+  if (!articles.length) state.textContent = "No stories right now. Try again in a bit.";
+
+  const gen = d.generated_at || 0;
+  const ageH = (Date.now() / 1000 - gen) / 3600;
+  const sub = $("sub");
+  sub.textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })
+    + " · top " + articles.length + " · ";
+  sub.append(el("span", ageH > 6 ? "stale" : "", "updated " + ago(gen)));
+
+  const srcBox = $("sources");
+  srcBox.textContent = "";
+  (d.sources || []).forEach((s) => {
+    const n = el("span", "src" + (s.ok ? "" : " down"), s.name);
+    if (!s.ok) n.title = s.error || "unavailable";
+    srcBox.append(n);
+  });
+  $("footer").hidden = false;
+  sel = -1;
+  updateProgress();
+}
+
+async function load(force) {
+  if (EMBEDDED) { render(EMBEDDED); return; }
+  try {
+    const r = await fetch("api/digest" + (force ? "?refresh=1" : ""), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    render(await r.json());
+  } catch (e) {
+    $("state").hidden = false;
+    $("state").textContent = "Could not load stories (" + e.message + ").";
+    $("sub").textContent = "Offline";
+  }
+}
+
+$("refresh").addEventListener("click", () => {
+  if (EMBEDDED) { location.reload(); return; }
+  $("refresh").textContent = "Refreshing…";
+  load(true).finally(() => { $("refresh").textContent = "Refresh"; });
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !articles.length) return;
+  if (e.key === "j") select(sel + 1, true);
+  else if (e.key === "k") select(sel <= 0 ? 0 : sel - 1, true);
+  else if ((e.key === "o" || e.key === "Enter") && sel >= 0 && document.activeElement === document.body) {
+    window.open(safeUrl(articles[sel].url), "_blank", "noopener,noreferrer");
+    setRead(sel, true);
+  } else if (e.key === "x" && sel >= 0) setRead(sel, !read[articles[sel].url]);
+});
+
+load(false);
+</script>
+</body>
+</html>
