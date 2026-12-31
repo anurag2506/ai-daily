@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""AI Daily: the 15 AI stories worth reading today.
+"""AI Daily: the 15 stories worth reading today, per tab (AI, startups, business).
 
-Pulls a curated set of feeds (sources.json), merges duplicate coverage of the
-same story, ranks by source quality + cross-coverage + Hacker News traction +
-recency, and serves a small dashboard. Standard library only.
+For each tab in sources.json: pulls its feeds, merges duplicate coverage of the
+same story, and ranks by source quality + cross-coverage + Hacker News traction
++ recency. Serves or builds a small dashboard. Standard library only.
 
     python3 app.py                     local preview: serve the dashboard and open it
     python3 app.py --check             print source health and today's 15 in the terminal
@@ -45,7 +45,8 @@ SIM_THRESHOLD = 0.25         # TF-IDF cosine above which two items are merged as
 SIM_THRESHOLD_BARE = 0.33    # stricter when an item has no summary (headline-only evidence)
 SIM_NEAR_DUP = 0.2           # looser: not merged, but only one of the pair makes the list
 OVER_CAP_PENALTY = 0.6       # each story past a source's cap is scored at 0.6x, 0.36x, ...
-MIN_ARTICLES = 8             # --build refuses to overwrite the site with fewer than this
+MIN_ARTICLES = 8             # --build refuses to deploy unless some tab has at least this many
+WATCH_BOOST = 1.6            # score multiplier for stories naming a tab's watchlist company
 HN_MIN_POINTS = 100          # Hacker News-only stories need this many points
 MAX_BYTES = 6 * 1024 * 1024
 TIMEOUT = 12
@@ -62,6 +63,17 @@ AI_LOOSE = re.compile(
     re.I,
 )
 
+# Keeps startup and funding stories from general feeds (Techmeme, Hacker News, Axios...).
+STARTUP = re.compile(
+    r"\b(startups?|start-ups?|raises?|raised|funding|fundraise\w*|seed round|pre-seed|"
+    r"series [a-h]\b|valuation|valued at|unicorns?|venture|VCs?|acquires?|acquired|acquisition|"
+    r"IPOs?|founders?|co-?founders?|Y Combinator|YC|accelerator|angel investors?|Launch HN)\b", re.I)
+
+# Keeps India stories from feeds that cover a wider region.
+INDIA = re.compile(
+    r"\b(India|Indian|India's|Bengaluru|Bangalore|Mumbai|Delhi|Gurugram|Gurgaon|Hyderabad|Chennai|"
+    r"Pune|Noida|rupees?|crore|lakh|SEBI|RBI)\b|₹|\bRs\.? ?\d")
+
 STOPWORDS = set(
     "the a an and or of to in on for with from by at as is are was be its it this that how why "
     "what new says say said will can not you your has have had after over into out up about more "
@@ -72,12 +84,26 @@ STOPWORDS = set(
 LOW_SIGNAL = re.compile(
     r"^(quoting |sponsored|podcast:)|year in review|retrospective|our favorite|"
     r"biggest announcements|latest ai news we announced|best of 20\d\d|resolutions|"
-    r"gift guide|\bdeals?\b|% off", re.I)
+    r"year[- ]ender|year that was|look back at|predictions for|that defined 20\d\d|"
+    r"gift guide|% off", re.I)
 
 
 # ---------------------------------------------------------------- fetching
 
+_http_cache, _http_lock = {}, threading.Lock()
+
+
 def http_get(url):
+    """One download per URL per build: several tabs share feeds such as Techmeme."""
+    with _http_lock:
+        slot = _http_cache.setdefault(url, {"lock": threading.Lock()})
+    with slot["lock"]:
+        if "body" not in slot:
+            slot["body"] = _download(url)  # a failure is not cached, so the next tab retries
+        return slot["body"]
+
+
+def _download(url):
     if urlsplit(url).scheme not in ("http", "https"):
         raise ValueError("only http(s) sources are allowed")
     req = urllib.request.Request(url, headers={
@@ -224,9 +250,16 @@ def is_ai(text):
     return bool(AI_CASED.search(text) or AI_LOOSE.search(text))
 
 
+FILTERS = {"ai": is_ai,
+           "startup": lambda text: bool(STARTUP.search(text)),
+           "india": lambda text: bool(INDIA.search(text))}
+
+
 def fetch_source(src):
     """Returns (items, status). Never raises: a dead feed must not break the digest."""
     status = {"name": src["name"], "tag": src.get("tag", ""), "ok": True, "count": 0, "error": ""}
+    wanted = src.get("filter") or []
+    checks = [FILTERS[f] for f in ([wanted] if isinstance(wanted, str) else wanted)]
     try:
         items = FETCHERS[src.get("type", "rss")](src)
     except Exception as e:  # noqa: BLE001 - report any failure per source
@@ -237,7 +270,8 @@ def fetch_source(src):
     for it in items:
         if it["url"] in seen or len(it["title"]) < 12:
             continue
-        if src.get("ai_filter") and not is_ai(it["title"] + " " + it.get("summary", "")):
+        text = it["title"] + " " + it.get("summary", "")
+        if not all(check(text) for check in checks):
             continue
         seen.add(it["url"])
         it["ts"] = min(it["ts"], now)
@@ -338,7 +372,21 @@ def cluster(items):
     return clusters
 
 
-def score_cluster(c, now):
+def watch_matcher(names):
+    """Returns f(text) -> the watchlist name mentioned in text, or ''."""
+    if not names:
+        return None
+    canon = {n.lower(): n for n in names}
+    rx = re.compile(r"\b(" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r")\b",
+                    re.I)
+
+    def match(text):
+        m = rx.search(text)
+        return canon[m.group(1).lower()] if m else ""
+    return match
+
+
+def score_cluster(c, now, watch=None):
     lead = c[0]  # highest-weight source that covered the story
     others = []
     for m in c[1:]:
@@ -351,22 +399,25 @@ def score_cluster(c, now):
     base = lead["weight"] + 1.5 * min(3, len(others)) + min(2.5, points / 200)
     if LOW_SIGNAL.search(lead["title"]):
         base *= 0.5
+    watched = watch(" | ".join(m["title"] for m in c)) if watch else ""
+    if watched:
+        base *= WATCH_BOOST
     return {
         "title": lead["title"], "url": lead["url"], "source": lead["source"], "tag": lead["tag"],
         "host": urlsplit(lead["url"]).netloc.lower().removeprefix("www."),
         "ts": lead["ts"], "summary": summary, "also": others, "points": points,
-        "discussion": discussion, "upvotes": lead.get("upvotes", 0),
+        "discussion": discussion, "upvotes": lead.get("upvotes", 0), "watch": watched,
         "score": round(base * 0.5 ** (age_h / HALF_LIFE_H), 3),
         "_age_h": age_h, "_cap": lead["cap"], "_members": c,
     }
 
 
-def rank(items, now=None, n=TOP_N):
+def rank(items, now=None, n=TOP_N, watch=None):
     """Pure function: raw items -> (top stories, window_hours)."""
     now = now or time.time()
     vectorize(items)  # word rarity is measured over everything fetched, old items included
     recent = [i for i in items if now - i["ts"] <= WINDOWS_H[-1] * 3600]
-    stories = [score_cluster(c, now) for c in cluster(recent)]
+    stories = [score_cluster(c, now, watch) for c in cluster(recent)]
     # A story that only Hacker News carries needs real traction to qualify.
     stories = [s for s in stories
                if not (s["source"] == "Hacker News" and not s["also"] and s["points"] < HN_MIN_POINTS)]
@@ -400,16 +451,36 @@ def rank(items, now=None, n=TOP_N):
     return out, window
 
 
-def build_digest():
-    sources = json.loads(SOURCES_FILE.read_text())
+def load_tabs():
+    return json.loads(SOURCES_FILE.read_text())["tabs"]
+
+
+def build_tab(tab, fetched):
+    """fetched: [(items, status)] for this tab's sources, in order."""
+    drop = re.compile(tab["exclude"], re.I) if tab.get("exclude") else None
     items, statuses = [], []
-    with cf.ThreadPoolExecutor(max_workers=12) as pool:
-        for got, status in pool.map(fetch_source, sources):
-            items.extend(got)
-            statuses.append(status)
-    articles, window = rank(items)
-    return {"generated_at": time.time(), "window_hours": window, "candidates": len(items),
+    for got, status in fetched:
+        items.extend(i for i in got if not (drop and drop.search(i["title"])))
+        statuses.append(status)
+    articles, window = rank(items, watch=watch_matcher(tab.get("watchlist")))
+    return {"id": tab["id"], "name": tab["name"], "window_hours": window, "candidates": len(items),
             "articles": articles, "sources": statuses}
+
+
+def build_digest():
+    tabs = load_tabs()
+    _http_cache.clear()
+    jobs = [(t, src) for t, tab in enumerate(tabs) for src in tab["sources"]]
+    with cf.ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(lambda job: fetch_source(job[1]), jobs))
+    per_tab = [[] for _ in tabs]
+    for (t, _), res in zip(jobs, results):
+        per_tab[t].append(res)
+    return {"generated_at": time.time(), "tabs": [build_tab(tab, f) for tab, f in zip(tabs, per_tab)]}
+
+
+def usable(d):
+    return bool(d) and any(len(t["articles"]) >= MIN_ARTICLES for t in d.get("tabs", []))
 
 
 # ---------------------------------------------------------------- cache + server
@@ -426,10 +497,12 @@ def get_digest(force=False):
                 _digest = json.loads(CACHE_FILE.read_text())
             except (ValueError, OSError):
                 _digest = None
+            if _digest is not None and "tabs" not in _digest:
+                _digest = None  # cache written by an older version
         age = time.time() - _digest["generated_at"] if _digest else float("inf")
         if age > CACHE_TTL or (force and age > MIN_REFRESH_GAP):
             fresh = build_digest()
-            if fresh["articles"] or _digest is None:  # keep old data if everything failed
+            if usable(fresh) or _digest is None:  # keep old data if everything failed
                 _digest = fresh
                 try:
                     CACHE_FILE.write_text(json.dumps(_digest))
@@ -487,24 +560,27 @@ def ago(ts):
 
 
 def print_digest(d):
-    print("\nSOURCES")
-    for s in d["sources"]:
-        mark = "ok  " if s["ok"] else "FAIL"
-        print(f"  {mark} {s['name']:<18} {s['count']:>3} items  {s['error']}")
-    failed = sum(not s["ok"] for s in d["sources"])
-    print(f"\n{len(d['sources']) - failed}/{len(d['sources'])} sources up, "
-          f"{d['candidates']} candidates, window {d['window_hours']}h\n")
-    for a in d["articles"]:
-        extra = f"  +{len(a['also'])} more" if a["also"] else ""
-        hn = f"  HN {a['points']}" if a["points"] else ""
-        print(f"{a['rank']:>2}. {a['title']}")
-        print(f"    {a['source']} · {ago(a['ts'])}{extra}{hn}  [{a['score']}]")
-        print(f"    {a['url']}")
+    for t in d["tabs"]:
+        up = sum(s["ok"] for s in t["sources"])
+        print(f"\n=== {t['name']}: {up}/{len(t['sources'])} sources up, "
+              f"{t['candidates']} candidates, window {t['window_hours']}h")
+        for s in t["sources"]:
+            if not s["ok"]:
+                print(f"  FAIL {s['name']:<22} {s['error']}")
+            elif not s["count"]:
+                print(f"  EMPTY {s['name']}")
+        for a in t["articles"]:
+            extra = f"  +{len(a['also'])} more" if a["also"] else ""
+            hn = f"  HN {a['points']}" if a["points"] else ""
+            watch = f"  *{a['watch']}" if a["watch"] else ""
+            print(f"{a['rank']:>2}. {a['title']}")
+            print(f"    {a['source']} · {ago(a['ts'])}{extra}{hn}{watch}  [{a['score']}]  {a['url']}")
 
 
 def build_static(d, out):
-    if len(d["articles"]) < MIN_ARTICLES:
-        sys.exit(f"only {len(d['articles'])} articles fetched; refusing to overwrite the site")
+    sources = [s for t in d["tabs"] for s in t["sources"]]
+    if not usable(d) or sum(s["ok"] for s in sources) * 2 < len(sources):
+        sys.exit("too few sources or stories came back; refusing to overwrite the site")
     payload = json.dumps(d).replace("<", "\\u003c")  # safe to inline in a <script>
     page = INDEX_FILE.read_text()
     marker = "/*__DIGEST__*/null"
@@ -516,7 +592,7 @@ def build_static(d, out):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="AI Daily: 15 AI stories worth reading today.")
+    ap = argparse.ArgumentParser(description="AI Daily: 15 stories worth reading today, per tab.")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true", help="do not open the browser")
     ap.add_argument("--check", action="store_true", help="print source health and the list, then exit")

@@ -41,6 +41,15 @@
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .btn { border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--muted); transition: color .15s, border-color .15s; }
   .btn:hover { color: var(--fg); border-color: var(--faint); }
+  .tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; margin-bottom: -2px; position: relative; z-index: 1; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 0 0 10px; color: var(--muted); font-size: 14px; white-space: nowrap;
+    border-bottom: 2px solid transparent; transition: color .15s;
+  }
+  .tab:hover { color: var(--fg); }
+  .tab[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--fg); }
+  .tab .left { margin-left: 6px; font-size: 11px; color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
   .progress { height: 2px; background: var(--line); }
   .progress > div { height: 100%; width: 0; background: var(--accent); transition: width .25s ease; }
 
@@ -107,6 +116,7 @@
         <button class="btn" id="refresh" title="Reload for the latest build">Refresh</button>
       </div>
     </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Topics"></nav>
     <div class="progress"><div id="progress"></div></div>
   </header>
   <main>
@@ -116,7 +126,7 @@
   <footer id="footer" hidden>
     <div id="sources"></div>
     <p>Ranked by source quality, how many outlets cover the story, Hacker News traction, and recency.
-      <span class="keys"><kbd>j</kbd> <kbd>k</kbd> move · <kbd>o</kbd> open · <kbd>x</kbd> mark read</span></p>
+      <span class="keys"><kbd>1</kbd>–<kbd>4</kbd> tabs · <kbd>j</kbd> <kbd>k</kbd> move · <kbd>o</kbd> open · <kbd>x</kbd> mark read</span></p>
   </footer>
 </div>
 <script>
@@ -136,7 +146,7 @@ const cutoff = Date.now() - 21 * 864e5;           // forget read marks after thr
 for (const k in read) if (read[k] < cutoff) delete read[k];
 const saveRead = () => { try { localStorage.setItem(READ_KEY, JSON.stringify(read)); } catch (_) {} };
 
-let articles = [], sel = -1;
+let digest = null, tabId = "", articles = [], sel = -1;
 
 const ago = (ts) => {
   const m = Math.max(0, (Date.now() / 1000 - ts) / 60);
@@ -158,6 +168,11 @@ function updateProgress() {
   const done = articles.filter((a) => read[a.url]).length;
   $("count").textContent = articles.length ? done + " / " + articles.length + " read" : "";
   $("progress").style.width = articles.length ? (100 * done / articles.length) + "%" : "0";
+  for (const btn of $("tabs").children) {            // unread count beside every tab
+    const t = digest.tabs.find((x) => x.id === btn.dataset.id);
+    const left = t.articles.filter((a) => !read[a.url]).length;
+    btn.lastChild.textContent = left ? left : "";
+  }
 }
 function select(i, scroll) {
   const rows = $("list").children;
@@ -169,7 +184,35 @@ function select(i, scroll) {
 }
 
 function render(d) {
-  articles = (d.articles || []).filter((a) => safeUrl(a.url));
+  digest = d;
+  const tabs = $("tabs");
+  tabs.textContent = "";
+  d.tabs.forEach((t) => {
+    const btn = el("button", "tab", t.name);
+    btn.dataset.id = t.id;
+    btn.setAttribute("role", "tab");
+    btn.append(el("span", "left"));
+    btn.addEventListener("click", () => showTab(t.id, true));
+    tabs.append(btn);
+  });
+  const wanted = location.hash.slice(1);
+  showTab(d.tabs.some((t) => t.id === wanted) ? wanted : d.tabs[0].id, false);
+  $("footer").hidden = false;
+}
+
+function showTab(id, setHash) {
+  const tab = digest.tabs.find((t) => t.id === id);
+  if (!tab) return;
+  tabId = id;
+  if (setHash) history.replaceState(null, "", "#" + id);
+  for (const btn of $("tabs").children) {
+    const on = btn.dataset.id === id;
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+    if (on) btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  document.title = tab.name + " · AI Daily";
+
+  articles = (tab.articles || []).filter((a) => safeUrl(a.url));
   const list = $("list");
   list.textContent = "";
   articles.forEach((a, i) => {
@@ -186,14 +229,19 @@ function render(d) {
     if (a.summary) body.append(el("p", "summary", a.summary));
 
     const meta = el("div", "meta");
-    if (a.tag) meta.append(el("span", "tag", a.tag));
+    if (a.watch) meta.append(el("span", "tag hot", a.watch));
+    else if (a.tag) meta.append(el("span", "tag", a.tag));
     const src = el("span");
     src.append(el("b", "", a.source));
     const own = a.source.toLowerCase().replace(/[^a-z]/g, "");
-    if (a.host && !a.host.replace(/[^a-z]/g, "").includes(own.slice(0, 6))) src.append(" → " + a.host);
+    const host = (a.host || "").replace(/[^a-z]/g, "");
+    if (host && !host.includes(own.slice(0, 6)) && !own.includes(host.split("com")[0].slice(0, 6))) src.append(" → " + a.host);
     meta.append(src);
     meta.append(el("span", "", ago(a.ts)));
-    if (a.also && a.also.length) meta.append(el("span", "hot", "also " + a.also.join(", ")));
+    if (a.also && a.also.length) {
+      const names = a.also.length > 3 ? a.also.slice(0, 2).join(", ") + " +" + (a.also.length - 2) : a.also.join(", ");
+      meta.append(el("span", "hot", "also " + names));
+    }
     if (a.points && safeUrl(a.discussion)) {
       const hn = el("a", "", "HN " + a.points);
       hn.href = safeUrl(a.discussion); hn.target = "_blank"; hn.rel = "noopener noreferrer";
@@ -215,24 +263,31 @@ function render(d) {
   state.hidden = articles.length > 0;
   if (!articles.length) state.textContent = "No stories right now. Try again in a bit.";
 
-  const gen = d.generated_at || 0;
+  const gen = digest.generated_at || 0;
   const ageH = (Date.now() / 1000 - gen) / 3600;
   const sub = $("sub");
   sub.textContent = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })
     + " · top " + articles.length + " · ";
-  sub.append(el("span", ageH > 6 ? "stale" : "", "updated " + ago(gen)));
+  sub.append(el("span", ageH > 8 ? "stale" : "", "updated " + ago(gen)));
 
   const srcBox = $("sources");
   srcBox.textContent = "";
-  (d.sources || []).forEach((s) => {
-    const n = el("span", "src" + (s.ok ? "" : " down"), s.name);
-    if (!s.ok) n.title = s.error || "unavailable";
+  const seen = new Map();                               // one feed name can cover several feeds
+  (tab.sources || []).forEach((s) => {
+    const prev = seen.get(s.name);
+    seen.set(s.name, { ok: (prev ? prev.ok : true) && s.ok, error: s.error || (prev && prev.error) || "" });
+  });
+  seen.forEach((v, name) => {
+    const n = el("span", "src" + (v.ok ? "" : " down"), name);
+    if (!v.ok) n.title = v.error || "unavailable";
     srcBox.append(n);
   });
-  $("footer").hidden = false;
   sel = -1;
+  window.scrollTo(0, 0);
   updateProgress();
 }
+
+window.addEventListener("hashchange", () => { if (digest) showTab(location.hash.slice(1), false); });
 
 async function load(force) {
   if (EMBEDDED) { render(EMBEDDED); return; }
@@ -254,7 +309,9 @@ $("refresh").addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey || !articles.length) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || !digest) return;
+  if (/^[1-9]$/.test(e.key) && digest.tabs[e.key - 1]) { showTab(digest.tabs[e.key - 1].id, true); return; }
+  if (!articles.length) return;
   if (e.key === "j") select(sel + 1, true);
   else if (e.key === "k") select(sel <= 0 ? 0 : sel - 1, true);
   else if ((e.key === "o" || e.key === "Enter") && sel >= 0 && document.activeElement === document.body) {

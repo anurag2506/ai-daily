@@ -64,6 +64,56 @@ class ParseTests(unittest.TestCase):
                          app.url_key("https://example.com/a?id=3"))
 
 
+class ConfigTests(unittest.TestCase):
+    def test_sources_file_is_well_formed(self):
+        tabs = app.load_tabs()
+        self.assertEqual([t["id"] for t in tabs], ["ai", "india", "world", "business"])
+        for tab in tabs:
+            self.assertTrue(tab["name"] and tab["sources"])
+            if tab.get("exclude"):
+                app.re.compile(tab["exclude"])
+            for src in tab["sources"]:
+                self.assertTrue(src["url"].startswith("https://"), src)
+                self.assertIn(src.get("type", "rss"), app.FETCHERS, src)
+                wanted = src.get("filter") or []
+                for f in [wanted] if isinstance(wanted, str) else wanted:
+                    self.assertIn(f, app.FILTERS, src)
+                self.assertGreater(src["weight"], 0)
+
+    def test_startup_and_india_filters(self):
+        startup, india = app.FILTERS["startup"], app.FILTERS["india"]
+        self.assertTrue(startup("Acme raises $40M Series B led by Sequoia"))
+        self.assertTrue(startup("Stripe acquires a payments startup"))
+        self.assertFalse(startup("Senate passes the budget bill"))
+        self.assertTrue(india("Bengaluru fintech posts first profit"))
+        self.assertTrue(india("Revenue crosses Rs 700 Cr in FY26"))
+        self.assertFalse(india("Indiana startup opens a second plant"))
+
+    def test_tab_exclude_and_watchlist(self):
+        tab = {"id": "b", "name": "B", "exclude": "stocks? to watch", "watchlist": ["Eternal", "Swiggy"]}
+        now = app.time.time()
+        def fresh(title, source):
+            it = item(title, source, 1, 1.5)
+            it["ts"] = now - 3600
+            return it
+        got = ([fresh("Stocks to watch today: five picks for traders", "A"),
+                fresh("Eternal posts record quarterly profit on quick commerce", "B"),
+                fresh("Cement makers raise prices across southern markets", "C")],
+               {"name": "A", "ok": True, "count": 3, "error": "", "tag": ""})
+        out = app.build_tab(tab, [got])
+        titles = [a["title"] for a in out["articles"]]
+        self.assertEqual(len(titles), 2)                      # the stock-tip headline is dropped
+        self.assertTrue(titles[0].startswith("Eternal"))      # same weight and age: the boost decides
+        self.assertEqual(out["articles"][0]["watch"], "Eternal")
+        self.assertEqual(out["articles"][1]["watch"], "")
+
+    def test_watchlist_matches_whole_words_only(self):
+        match = app.watch_matcher(["Eternal", "Ola Electric"])
+        self.assertEqual(match("ETERNAL shares rise"), "Eternal")
+        self.assertEqual(match("Ola Electric recalls scooters"), "Ola Electric")
+        self.assertEqual(match("Eternally optimistic founders"), "")
+
+
 class RankTests(unittest.TestCase):
     def test_same_story_from_three_outlets_merges_and_wins(self):
         items = filler(20) + [
