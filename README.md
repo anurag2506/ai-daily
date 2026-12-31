@@ -20,8 +20,8 @@ No single outlet can fill a list: past two stories, its single-source stories ar
 | :- | :- |
 | AI | OpenAI, Google DeepMind, Google AI, Hugging Face, Techmeme, MIT Technology Review, Ars Technica, TechCrunch, The Verge, The Decoder, Wired, Import AI, TLDR AI, Last Week in AI, Simon Willison, Latent Space, Interconnects, One Useful Thing, Hacker News, Hugging Face daily papers |
 | India startups | Inc42, Entrackr, ET Tech (funding and startups), CNBC-TV18 Startups, YourStory, The Ken, The Arc, plus India stories from TechCrunch, Techmeme and Tech in Asia |
-| World startups | Crunchbase News, TechCrunch (startups and venture), Sifted, Tech.eu, EU-Startups, Tech in Asia, GeekWire, Y Combinator, Newcomer, Not Boring, The Generalist, SaaStr, plus startup stories from Techmeme, Axios, Rest of World and Hacker News |
-| Business | Mint, Economic Times, Business Standard, BusinessLine, The Hindu, NDTV Profit, CNBC-TV18, Fortune India, Indian Express, Business Today, India Today, Finshots, Zerodha Daily Brief, The Core |
+| World startups | Crunchbase News, TechCrunch (startups and venture), Sifted, EU-Startups, Tech in Asia, GeekWire, Y Combinator, Newcomer, Not Boring, The Generalist, SaaStr, plus startup stories from Techmeme, Axios, Rest of World and Hacker News |
+| Business | Mint, Economic Times, Business Standard, BusinessLine, The Hindu, NDTV Profit, CNBC-TV18, Fortune India, Business Today, India Today, Finshots, Zerodha Daily Brief, The Core |
 
 ## Changing things
 
